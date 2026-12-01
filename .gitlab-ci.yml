@@ -1,0 +1,34 @@
+stages:
+  - deploy
+  - agent
+  - verify
+
+default:
+  tags:
+    - mdm-tsd
+
+deploy-portal:
+  stage: deploy
+  timeout: 45m
+  script:
+    - bash ci/deploy-portal.sh
+
+build-agent:
+  stage: agent
+  timeout: 90m
+  script:
+    - bash ci/build-agent.sh
+  artifacts:
+    paths:
+      - tsd-agent/app/build/outputs/apk/release/app-release.apk
+    expire_in: 7 days
+
+verify:
+  stage: verify
+  timeout: 20m
+  needs:
+    - job: deploy-portal
+    - job: build-agent
+      artifacts: true
+  script:
+    - python3 ci/verify.py

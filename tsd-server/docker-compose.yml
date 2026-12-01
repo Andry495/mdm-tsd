@@ -1,6 +1,9 @@
 services:
   portal:
-    build: .
+    build:
+      context: .
+      args:
+        CI_COMMIT_SHA: ${CI_COMMIT_SHA:-local}
     env_file: .env
     environment:
       TZ: Europe/Moscow

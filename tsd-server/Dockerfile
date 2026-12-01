@@ -4,6 +4,8 @@ COPY src ./src
 RUN dotnet publish src/TsdServer.Host/TsdServer.Host.csproj -c Release -o /out /p:UseAppHost=false
 
 FROM mcr.microsoft.com/dotnet/aspnet:8.0
+ARG CI_COMMIT_SHA=local
+LABEL org.opencontainers.image.revision=$CI_COMMIT_SHA
 RUN useradd --uid 10001 --create-home portal
 WORKDIR /app
 COPY --from=build /out .

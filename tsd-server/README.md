@@ -135,7 +135,7 @@ TsdServer.sln
 
 Файл `.gitlab-ci.yml` в корне репозитория. Раннер с меткой `mdm-tsd` стоит на сервере портала и выполняет команды там. Три шага: выкладка портала, сборка агента, проверка.
 
-Выкладка копирует `src`, `Dockerfile`, `docker-compose.yml` и `nginx/nginx.conf` в `/opt/tsd-portal`, затем `docker compose build portal` и перезапуск контейнера `portal`. Файл `.env`, каталоги `data`, `certs` и `seed` пайплайн не перезаписывает. В метку образа пишется номер коммита.
+Выкладка копирует `src`, `Dockerfile`, `docker-compose.yml` и `nginx/nginx.conf` в `/opt/tsd-portal`, затем `docker compose build portal` и перезапуск контейнера `portal`. С сервера не открывается api.nuget.org, поэтому `src/NuGet.Config` берёт пакеты с зеркала, которое оттуда доступно. Файл `.env`, каталоги `data`, `certs` и `seed` пайплайн не перезаписывает. В метку образа пишется номер коммита.
 
 Сборка агента ставит JDK 17 и Android SDK в `/opt/android-sdk`, если их ещё нет, и запускает `gradlew assembleRelease`. Готовый APK загружается в каталог от имени администратора портала. Пароль читается из `/opt/tsd-portal/.env` на сервере и в репозиторий не попадает.
 

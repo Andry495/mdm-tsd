@@ -106,6 +106,9 @@ object ScreenStreamer {
         return until
     }
 
+    fun screenBlocked(context: Context, sessionId: String, sessionFresh: Boolean = false): String? =
+        blockScreenPrompt(context, sessionId, sessionFresh)
+
     private fun blockScreenPrompt(context: Context, sessionId: String, sessionFresh: Boolean): String? {
         val cfg = AgentConfig(context)
         if (cfg.screenBlockedForUpdate) return "идёт обновление агента"
@@ -114,15 +117,25 @@ object ScreenStreamer {
         if (blocked.isNotEmpty() && sessionId == blocked)
             return "переподключите экран на портале"
         val replacedAt = cfg.packageReplacedAtMs
-        if (replacedAt > 0 && System.currentTimeMillis() - replacedAt < HOLD_AFTER_REPLACE_MS && !sessionFresh)
+        val now = System.currentTimeMillis()
+        if (replacedAt > 0 && now - replacedAt < HOLD_AFTER_REPLACE_MS)
             return "недавно обновление агента"
         val quietUntil = activeQuietUntil(context)
-        if (System.currentTimeMillis() < quietUntil) {
-            val stale = rememberedStaleSession(context)
-            if (!stale.isNullOrEmpty() && sessionId == stale)
-                return "недавно обновление агента"
-        }
+        if (now < quietUntil)
+            return "недавно обновление агента"
         return null
+    }
+
+    private fun mayAcceptNewScreen(context: Context, sessionId: String, sessionFresh: Boolean): Boolean {
+        val cfg = AgentConfig(context)
+        val now = System.currentTimeMillis()
+        if (cfg.screenBlockedForUpdate || DeskWorker.screenBusy()) return false
+        if (now < activeQuietUntil(context)) return false
+        val replacedAt = cfg.packageReplacedAtMs
+        if (replacedAt > 0 && now - replacedAt < HOLD_AFTER_REPLACE_MS) return false
+        val blocked = cfg.lastSessionBeforeUpdate
+        if (blocked.isNotEmpty() && sessionId == blocked) return false
+        return sessionFresh || blocked.isEmpty() || sessionId != blocked
     }
 
     fun ensure(context: Context, config: AgentConfig, session: JSONObject) {
@@ -133,10 +146,14 @@ object ScreenStreamer {
             AgentTrace.note("screen", "экран отложен: $block")
             return
         }
-        val blockedBefore = AgentConfig(context).lastSessionBeforeUpdate
-        if (fresh || (blockedBefore.isNotEmpty() && id != blockedBefore)) {
-            AgentConfig(context).lastSessionBeforeUpdate = ""
-            clearQuiet(context)
+        if (!mayAcceptNewScreen(context, id, fresh)) {
+            AgentTrace.note("screen", "экран отложен: после обновления агента")
+            return
+        }
+        val cfg = AgentConfig(context)
+        if (fresh || (cfg.lastSessionBeforeUpdate.isNotEmpty() && id != cfg.lastSessionBeforeUpdate)) {
+            cfg.lastSessionBeforeUpdate = ""
+            if (fresh) clearQuiet(context)
         }
         if (sessionId == id && (running || asking)) return
         if (declined == id) return
@@ -483,6 +500,17 @@ class ScreenPermissionActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val session = intent.getStringExtra("sessionId").orEmpty()
+        if (session.isNotEmpty()) {
+            val block = ScreenStreamer.screenBlocked(this, session, sessionFresh = false)
+            if (block != null) {
+                AgentConfig(this).also { cfg ->
+                    ScreenStreamer.denied(cfg, session)
+                }
+                finish()
+                return
+            }
+        }
         ScreenStreamer.bind(this)
         asked = savedInstanceState?.getBoolean("asked") == true
     }

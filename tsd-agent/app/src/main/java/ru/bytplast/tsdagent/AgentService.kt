@@ -16,6 +16,8 @@ class BootReceiver : android.content.BroadcastReceiver() {
         val action = intent.action
         if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         if (!AgentConfig(context).ready) return
+        if (action == Intent.ACTION_MY_PACKAGE_REPLACED)
+            ScreenStreamer.stop()
         try {
             context.startForegroundService(Intent(context, AgentService::class.java))
         } catch (_: Exception) {

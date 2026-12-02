@@ -309,6 +309,7 @@ object OemInstall {
             else -> @Suppress("DEPRECATION") archive.versionCode.toLong()
         }
         val before = installedVersion(context, packageName) ?: 0
+        AgentTrace.note("update", "point mobile silent install $target")
         context.sendBroadcast(
             Intent(POINT_MOBILE_INSTALL).putExtra(POINT_MOBILE_PATH, staged.absolutePath)
         )

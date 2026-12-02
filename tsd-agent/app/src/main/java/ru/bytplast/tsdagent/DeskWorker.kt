@@ -38,7 +38,7 @@ class DeskWorker(private val context: Context, private val config: AgentConfig) 
                             }
                             if (error == null) return@Thread
                             installing.set(false)
-                            if (!DeviceOwner.isOwner(context) && !OemInstall.present()) {
+                            if (!DeviceOwner.isOwner(context)) {
                                 AgentTrace.note("update", error)
                                 UpdateActivity.open(context, update)
                                 return@Thread
@@ -58,13 +58,9 @@ class DeskWorker(private val context: Context, private val config: AgentConfig) 
             postJob(update.getString("jobId"), error == null, error ?: "")
         }
         val session = message.optJSONObject("session")
-        if (session != null) {
-            if (installing.get()) {
-                AgentTrace.note("screen", "экран отложен: идёт обновление агента")
-                return
-            }
+        if (session != null)
             ScreenStreamer.ensure(context, config, session)
-        } else
+        else
             ScreenStreamer.stop()
     }
 

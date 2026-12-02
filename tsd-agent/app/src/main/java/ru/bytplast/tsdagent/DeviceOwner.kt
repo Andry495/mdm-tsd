@@ -8,7 +8,6 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.Build
-import android.os.Environment
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -300,9 +299,8 @@ object OemInstall {
     }
 
     private fun pointMobileInstall(context: Context, source: File, expectedVersionCode: Long): Boolean {
-        val paths = publishForPointMobile(context, source)
-        if (paths.isEmpty()) return false
-        val archive = context.packageManager.getPackageArchiveInfo(paths.first().absolutePath, 0) ?: return false
+        val staged = stage(context, source)
+        val archive = context.packageManager.getPackageArchiveInfo(staged.absolutePath, 0) ?: return false
         val packageName = archive.packageName.orEmpty()
         if (packageName.isEmpty()) return false
         val target = when {
@@ -311,42 +309,17 @@ object OemInstall {
             else -> @Suppress("DEPRECATION") archive.versionCode.toLong()
         }
         val before = installedVersion(context, packageName) ?: 0
-        for (apk in paths) {
-            AgentTrace.note("update", "point mobile silent install $target: ${apk.absolutePath}")
-            context.sendBroadcast(
-                Intent(POINT_MOBILE_INSTALL).putExtra(POINT_MOBILE_PATH, apk.absolutePath)
-            )
-        }
-        val deadline = System.currentTimeMillis() + 180_000
+        AgentTrace.note("update", "point mobile silent install $target")
+        context.sendBroadcast(
+            Intent(POINT_MOBILE_INSTALL).putExtra(POINT_MOBILE_PATH, staged.absolutePath)
+        )
+        val deadline = System.currentTimeMillis() + 120_000
         while (System.currentTimeMillis() < deadline) {
             Thread.sleep(500)
             val now = installedVersion(context, packageName) ?: continue
             if (now >= target && now > before) return true
         }
         return installedVersion(context, packageName)?.let { it >= target && it > before } == true
-    }
-
-    private fun publishForPointMobile(context: Context, source: File): List<File> {
-        val result = linkedSetOf<File>()
-        val staged = stage(context, source)
-        result.add(staged)
-        try {
-            val download = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOAD), source.name)
-            source.copyTo(download, overwrite = true)
-            download.setReadable(true, false)
-            result.add(download)
-        } catch (_: Exception) {
-        }
-        try {
-            val legacy = File("/storage/emulated/0/Download", source.name)
-            if (legacy.absolutePath != source.absolutePath) {
-                source.copyTo(legacy, overwrite = true)
-                legacy.setReadable(true, false)
-                result.add(legacy)
-            }
-        } catch (_: Exception) {
-        }
-        return result.toList()
     }
 
     private fun installedVersion(context: Context, packageName: String): Long? = try {

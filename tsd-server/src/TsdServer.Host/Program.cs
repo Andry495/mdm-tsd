@@ -110,13 +110,8 @@ app.MapPost("/api/agent/wait", async (AgentCall body, HttpContext http, PortalDb
     var device = await db.Devices.FirstOrDefaultAsync(x => x.Id == body.DeviceId, cancellationToken);
     if (device is null || !AgentDesk.Signed(device, body.Nonce, body.Signature))
         return Results.Json(new { ok = false, error = "подпись устройства не сошлась" }, statusCode: StatusCodes.Status401Unauthorized);
-    var previousCode = device.AgentCode ?? 0;
     if (body.AgentCode > 0)
-    {
-        if (body.AgentCode > previousCode && previousCode > 0)
-            desk.Close(device.Id);
         device.AgentCode = body.AgentCode;
-    }
     device.LastSeenAt = DateTime.UtcNow;
     var address = ClientAddress(http);
     if (!string.IsNullOrWhiteSpace(address))
@@ -145,14 +140,14 @@ app.MapPost("/api/agent/wait", async (AgentCall body, HttpContext http, PortalDb
     if (device.State != DeviceStates.Managed)
         return Results.Ok(new { ok = true, state = device.State });
     var pending = await AgentJobs.NextAsync(db, device, portal.PublicBaseUrl, cancellationToken);
-    var session = SessionForWait(desk, device.Id, pending);
+    var session = desk.Session(device.Id);
     if (pending is not null && !desk.Claim(pending.JobId))
         pending = null;
     if (pending is null && session is null)
     {
         await desk.WaitAsync(device.Id, cancellationToken);
         pending = await AgentJobs.NextAsync(db, device, portal.PublicBaseUrl, cancellationToken);
-        session = SessionForWait(desk, device.Id, pending);
+        session = desk.Session(device.Id);
         if (pending is not null && !desk.Claim(pending.JobId))
             pending = null;
     }
@@ -371,13 +366,6 @@ app.MapPost("/logout", async (HttpContext http) =>
 }).RequireAuthorization();
 
 app.Run();
-
-static LiveSession? SessionForWait(AgentDesk desk, string deviceId, InstallOffer? pending)
-{
-    if (pending is not null && pending.PackageName == AgentJobs.AgentPackage)
-        return null;
-    return desk.Session(deviceId);
-}
 
 static async Task<Device?> AuthorizedDevice(HttpRequest request, string sessionId, PortalDb db, CancellationToken cancellationToken)
 {

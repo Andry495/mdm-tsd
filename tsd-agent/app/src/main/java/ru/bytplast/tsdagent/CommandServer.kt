@@ -164,24 +164,11 @@ class CommandServer(private val context: Context, private val config: AgentConfi
                 return "sha256 mismatch"
             }
             if (!DeviceOwner.isOwner(context)) {
-                val targetVersion = message.optInt("versionCode").toLong()
-                when (OemInstall.tryInstall(context, file, targetVersion)) {
+                val expected = message.optInt("versionCode").toLong()
+                when (OemInstall.tryInstall(context, file, expected)) {
                     true -> return null
-                    else -> {
-                        val own = packageName == context.packageName
-                        if (OemInstall.present() && own) {
-                            return "тихая установка производителя не завершилась"
-                        }
-                        if (OemInstall.present()) {
-                            return "производитель не поставил пакет"
-                        }
-                        if (!DeviceOwner.canInstall(context)) {
-                            return when {
-                                !own -> "производитель не поставил пакет"
-                                else -> "нужно разрешить установку пакетов"
-                            }
-                        }
-                    }
+                    false -> if (!DeviceOwner.canInstall(context)) return "производитель не поставил пакет"
+                    null -> if (!DeviceOwner.canInstall(context)) return "нужно разрешить установку пакетов"
                 }
             }
             if (!DeviceOwner.canInstall(context))

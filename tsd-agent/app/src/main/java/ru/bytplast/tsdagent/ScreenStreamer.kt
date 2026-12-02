@@ -28,7 +28,6 @@ import javax.net.ssl.HttpsURLConnection
 object ScreenStreamer {
     private const val QUIET_AFTER_REPLACE_MS = 15 * 60_000L
     private const val QUIET_DURING_UPDATE_MS = 30 * 60_000L
-    private const val HOLD_AFTER_REPLACE_MS = 120_000L
 
     @Volatile private var sessionId: String? = null
     @Volatile private var running = false
@@ -62,7 +61,6 @@ object ScreenStreamer {
     }
 
     fun pauseAfterPackageReplace(context: Context) {
-        AgentConfig(context).packageReplacedAtMs = System.currentTimeMillis()
         extendQuiet(context, QUIET_AFTER_REPLACE_MS)
         stop()
     }
@@ -103,32 +101,21 @@ object ScreenStreamer {
         return until
     }
 
-    private fun blockScreenPrompt(context: Context, sessionId: String): String? {
-        if (DeskWorker.screenBusy()) return "идёт обновление агента"
-        val replacedAt = AgentConfig(context).packageReplacedAtMs
-        if (replacedAt > 0 && System.currentTimeMillis() - replacedAt < HOLD_AFTER_REPLACE_MS)
-            return "недавно обновление агента"
+    fun ensure(context: Context, config: AgentConfig, session: JSONObject) {
+        val id = session.getString("sessionId")
         val quietUntil = activeQuietUntil(context)
         if (System.currentTimeMillis() < quietUntil) {
             val stale = rememberedStaleSession(context)
-            if (!stale.isNullOrEmpty() && sessionId == stale)
-                return "недавно обновление агента"
-            if (!stale.isNullOrEmpty() && sessionId != stale) {
-                clearQuiet(context)
-                return null
+            if (!stale.isNullOrEmpty() && id == stale) {
+                AgentTrace.note("screen", "экран отложен: недавно обновление агента")
+                return
             }
-            if (stale.isNullOrEmpty())
-                clearQuiet(context)
-        }
-        return null
-    }
-
-    fun ensure(context: Context, config: AgentConfig, session: JSONObject) {
-        val id = session.getString("sessionId")
-        val block = blockScreenPrompt(context, id)
-        if (block != null) {
-            AgentTrace.note("screen", "экран отложен: $block")
-            return
+            if (!stale.isNullOrEmpty() && id != stale) {
+                AgentTrace.note("screen", "новая сессия оператора после обновления")
+            } else if (stale.isNullOrEmpty()) {
+                AgentTrace.note("screen", "снимаю паузу экрана: оператор подключился")
+            }
+            clearQuiet(context)
         }
         if (sessionId == id && (running || asking)) return
         if (declined == id) return

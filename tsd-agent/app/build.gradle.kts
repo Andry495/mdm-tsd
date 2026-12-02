@@ -19,8 +19,8 @@ android {
         applicationId = "ru.bytplast.tsdagent"
         minSdk = 29
         targetSdk = 34
-        versionCode = 37
-        versionName = "1.0.36"
+        versionCode = 36
+        versionName = "1.0.35"
     }
 
     signingConfigs {

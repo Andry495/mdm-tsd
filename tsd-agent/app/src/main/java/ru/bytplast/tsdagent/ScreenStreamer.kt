@@ -66,20 +66,32 @@ object ScreenStreamer {
     }
 
     private fun extendQuiet(context: Context, extraMs: Long) {
-        staleSessionWhileQuiet = sessionId
+        val stale = sessionId.orEmpty()
+        staleSessionWhileQuiet = stale.ifEmpty { null }
+        val cfg = AgentConfig(context)
+        cfg.screenQuietStaleSessionId = stale
         val until = maxOf(
             screenQuietUntil,
-            AgentConfig(context).screenQuietUntilMs,
+            cfg.screenQuietUntilMs,
             System.currentTimeMillis() + extraMs
         )
         screenQuietUntil = until
-        AgentConfig(context).screenQuietUntilMs = until
+        cfg.screenQuietUntilMs = until
     }
 
     private fun clearQuiet(context: Context) {
         screenQuietUntil = 0L
         staleSessionWhileQuiet = null
-        AgentConfig(context).screenQuietUntilMs = 0L
+        val cfg = AgentConfig(context)
+        cfg.screenQuietUntilMs = 0L
+        cfg.screenQuietStaleSessionId = ""
+    }
+
+    private fun rememberedStaleSession(context: Context): String? {
+        val mem = staleSessionWhileQuiet
+        if (!mem.isNullOrEmpty()) return mem
+        val stored = AgentConfig(context).screenQuietStaleSessionId
+        return stored.ifEmpty { null }
     }
 
     private fun activeQuietUntil(context: Context): Long {
@@ -93,18 +105,17 @@ object ScreenStreamer {
         val id = session.getString("sessionId")
         val quietUntil = activeQuietUntil(context)
         if (System.currentTimeMillis() < quietUntil) {
-            val stale = staleSessionWhileQuiet
+            val stale = rememberedStaleSession(context)
             if (!stale.isNullOrEmpty() && id == stale) {
                 AgentTrace.note("screen", "экран отложен: недавно обновление агента")
                 return
             }
-            if (!stale.isNullOrEmpty()) {
+            if (!stale.isNullOrEmpty() && id != stale) {
                 AgentTrace.note("screen", "новая сессия оператора после обновления")
-                clearQuiet(context)
-            } else {
-                AgentTrace.note("screen", "экран отложен: недавно обновление агента")
-                return
+            } else if (stale.isNullOrEmpty()) {
+                AgentTrace.note("screen", "снимаю паузу экрана: оператор подключился")
             }
+            clearQuiet(context)
         }
         if (sessionId == id && (running || asking)) return
         if (declined == id) return

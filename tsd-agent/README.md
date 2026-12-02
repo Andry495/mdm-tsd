@@ -39,14 +39,8 @@ gradle.bat -p tsd-agent assembleRelease --offline
 
 ### Point Mobile PM451: Play Protect и тихая установка
 
-- Широковещание `device.intent.action.SILENT_INSTALL` на этой прошивке обрабатывает **`device.apps.scan2set`**. Установка всё равно идёт через PackageManager → **VerifyApps / Play Protect** (в logcat: `VerifyApps: overallScanResult … verdict 9` → `PlayProtectDialogsActivity`).
-- Только правки в агенте **не отключают** Play Protect. Нужны: **стабильная подпись** (не «Android Debug» с раннера CI) + **allowlist в PMDM/Scan2Stage** для `ru.bytplast.tsdagent`.
-
-**Сейчас APK с CI** подписан `CN=Android Debug` (хранилище раннера на `mdm-tsd`). Отпечаток для allowlist до перехода на release:
-
-`SHA-256: 58:0d:50:92:1f:cb:4b:31:a0:99:ab:7c:65:6a:f8:d5:fc:f4:a7:c4:97:2f:04:19:22:2f:61:0d:0c:f9:c3:fa`
-
-Скрипты: `scripts/show-apk-signing-cert.ps1` (отпечаток любого APK), `scripts/setup-agent-release-keystore.ps1` + переменные `AGENT_KEYSTORE_*` в GitLab.
+- Широковещание `device.intent.action.SILENT_INSTALL` на этой прошивке обрабатывает **`device.apps.scan2set`**. Установка всё равно идёт через PackageManager → **VerifyApps / Play Protect**.
+- Только правки в агенте **не отключают** Play Protect. Нужны: **release-подпись** + политика OEM (**allowlist** / снятие install-time verify для managed device в PMDM).
 - Агент на PM **не откатывается** на `PackageInstaller` для своего APK (нет окна «Установить?» со стороны агента). Блок Protect — отдельный экран.
 - После обновления разрешение на запись экрана **сбрасывается** (Android). Портал закрывает старую сессию при росте `agentCode`; для картинки снова «Подключить» и один системный «Начать» — это норма без Device Owner.
 

@@ -1,9 +1,0 @@
-﻿--------- beginning of main
---------- beginning of kernel
---------- beginning of system
-12-02 12:17:10.572  1283  1399 I PackageManager: Integrity check passed for file:///data/app/vmdl898695056.tmp
-12-02 12:17:11.444  1283  1399 D PackageManager: isGmsMode : false, signatures = [Landroid.content.pm.Signature;@3122798
-12-02 12:17:11.458  1283  1399 I PackageManager: Update package ru.bytplast.tsdagent code path from /data/app/~~1Qyu0fvzC8DKkoK-cLRbIg==/ru.bytplast.tsdagent-A1uzE_IRqfYxf938q8qmTQ== to /data/app/~~A7D6SgKH7lKIUdDqJpXnpg==/ru.bytplast.tsdagent-1X7yehjZBCer9aQRGbcEgQ==; Retain data and using new
-12-02 12:17:11.458  1283  1399 I PackageManager: Update package ru.bytplast.tsdagent resource path from /data/app/~~1Qyu0fvzC8DKkoK-cLRbIg==/ru.bytplast.tsdagent-A1uzE_IRqfYxf938q8qmTQ== to /data/app/~~A7D6SgKH7lKIUdDqJpXnpg==/ru.bytplast.tsdagent-1X7yehjZBCer9aQRGbcEgQ==; Retain data and using new
-12-02 12:17:11.480  1283  1399 I PackageManager: Permission ownership changed. Updating all permissions.
-12-02 12:17:14.744  2569  2609 I TsdAgent: owner: ╨▓╨╗╨░╨┤╨╡╨╗╨╡╤Ж ╨┐╤А╨╕ ╤Г╤Б╤В╨░╨╜╨╛╨▓╨║╨╡ ╨╜╨╡ ╨╜╨░╨╖╨╜╨░╤З╨╡╨╜. ╨┐╨╗╨░╤В╤Д╨╛╤А╨╝╨░: ╨╝╨╡╤В╨╛╨┤╨░ ╨╜╨╡╤В zebra: ╤Б╨╡╤А╨▓╨╕╤Б ╨╜╨╡ ╨╛╤В╨║╤А╤Л╨╗╤Б╤П; ╤Б╨╡╤А╨▓╨╕╤Б ╨╜╨╡ ╨╛╤В╨║╤А╤Л╨╗╤Б╤П oem: ╨║╨╗╨░╤Б╤Б╨░ ╨╜╨╡╤В

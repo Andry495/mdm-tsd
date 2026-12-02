@@ -61,12 +61,12 @@ class DeskWorker(private val context: Context, private val config: AgentConfig) 
         }
         val session = message.optJSONObject("session")
         if (session != null) {
-            if (installing.get()) {
+            if (screenBusy()) {
                 AgentTrace.note("screen", "экран отложен: идёт обновление агента")
                 return
             }
             ScreenStreamer.ensure(context, config, session)
-        } else
+        } else if (!screenBusy())
             ScreenStreamer.stop()
     }
 
@@ -106,5 +106,11 @@ class DeskWorker(private val context: Context, private val config: AgentConfig) 
 
     companion object {
         private val installing = AtomicBoolean(false)
+
+        fun screenBusy(): Boolean {
+            if (installing.get()) return true
+            val phase = AgentTrace.updatePhase.trim()
+            return phase != "нет" && !phase.startsWith("ошибка", ignoreCase = true)
+        }
     }
 }

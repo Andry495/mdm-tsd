@@ -42,6 +42,10 @@ class AgentConfig(context: Context) {
         get() = prefs.getString("screenQuietStaleSession", "") ?: ""
         set(value) = prefs.edit().putString("screenQuietStaleSession", value).apply()
 
+    var packageReplacedAtMs: Long
+        get() = prefs.getLong("packageReplacedAt", 0L)
+        set(value) = prefs.edit().putLong("packageReplacedAt", value).apply()
+
     val ready: Boolean
         get() = server.startsWith("https://") && fingerprint.length == 64 && deviceId.isNotEmpty()
 

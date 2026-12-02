@@ -151,15 +151,17 @@ app.MapPost("/api/agent/wait", async (AgentCall body, HttpContext http, PortalDb
     await db.SaveChangesAsync(cancellationToken);
     if (device.State != DeviceStates.Managed)
         return Results.Ok(new { ok = true, state = device.State });
+    var awaitsAgent = await AwaitsAgentCatalogAsync(db, device, cancellationToken);
     var pending = await AgentJobs.NextAsync(db, device, portal.PublicBaseUrl, cancellationToken);
-    var session = SessionForWait(desk, device, pending);
+    var session = SessionForWait(desk, device, pending, awaitsAgent);
     if (pending is not null && !desk.Claim(pending.JobId))
         pending = null;
     if (pending is null && session is null)
     {
         await desk.WaitAsync(device.Id, cancellationToken);
+        awaitsAgent = await AwaitsAgentCatalogAsync(db, device, cancellationToken);
         pending = await AgentJobs.NextAsync(db, device, portal.PublicBaseUrl, cancellationToken);
-        session = SessionForWait(desk, device, pending);
+        session = SessionForWait(desk, device, pending, awaitsAgent);
         if (pending is not null && !desk.Claim(pending.JobId))
             pending = null;
     }
@@ -379,13 +381,29 @@ app.MapPost("/logout", async (HttpContext http) =>
 
 app.Run();
 
-static LiveSession? SessionForWait(AgentDesk desk, Device device, InstallOffer? pending)
+static async Task<bool> AwaitsAgentCatalogAsync(PortalDb db, Device device, CancellationToken cancellationToken)
+{
+    var package = await db.Packages.FirstOrDefaultAsync(x => x.PackageName == AgentJobs.AgentPackage, cancellationToken);
+    if (package is null)
+        return false;
+    var latest = await db.Versions.Where(x => x.PackageId == package.Id && x.Assignable)
+        .OrderByDescending(x => x.VersionCode)
+        .Select(x => (int?)x.VersionCode)
+        .FirstOrDefaultAsync(cancellationToken);
+    if (latest is null)
+        return false;
+    return (device.AgentCode ?? 0) < latest.Value;
+}
+
+static LiveSession? SessionForWait(AgentDesk desk, Device device, InstallOffer? pending, bool awaitsAgentCatalog)
 {
     if (pending is not null && pending.PackageName == AgentJobs.AgentPackage)
     {
         desk.Close(device.Id);
         return null;
     }
+    if (awaitsAgentCatalog)
+        return null;
     var phase = device.UpdatePhase?.Trim();
     if (!string.IsNullOrEmpty(phase)
         && !phase.Equals("нет", StringComparison.OrdinalIgnoreCase)

@@ -6,8 +6,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -223,21 +221,12 @@ object DeviceOwner {
 }
 
 object OemInstall {
-    private const val POINT_MOBILE_INSTALL = "device.intent.action.SILENT_INSTALL"
-    private const val POINT_MOBILE_PATH = "device.intent.extra.PACKAGE_PATH"
-
     private val classes = listOf(
         "android.device.DeviceManager",
         "com.chainway.deviceapi.DeviceManager"
     )
 
-    fun present(): Boolean = classes.any { load(it) != null } || pointMobile()
-
-    private fun pointMobile(): Boolean {
-        if (Build.MANUFACTURER.equals("POINTMOBILE", ignoreCase = true)) return true
-        val product = Build.PRODUCT.orEmpty()
-        return product.startsWith("PM", ignoreCase = true)
-    }
+    fun present(): Boolean = classes.any { load(it) != null }
 
     fun tryOwner(admin: ComponentName): String {
         val notes = mutableListOf<String>()
@@ -272,10 +261,7 @@ object OemInstall {
         return if (found) notes.joinToString("; ") else "класса нет"
     }
 
-    fun tryInstall(context: Context, source: File, expectedVersionCode: Long = 0): Boolean? {
-        if (pointMobile()) {
-            return pointMobileInstall(context, source, expectedVersionCode)
-        }
+    fun tryInstall(context: Context, source: File): Boolean? {
         val staged = stage(context, source)
         val paths = listOf(staged.absolutePath, "file://" + staged.absolutePath, source.absolutePath).distinct()
         var seen = false
@@ -296,43 +282,6 @@ object OemInstall {
             }
         }
         return if (seen) false else null
-    }
-
-    private fun pointMobileInstall(context: Context, source: File, expectedVersionCode: Long): Boolean {
-        val staged = stage(context, source)
-        val archive = context.packageManager.getPackageArchiveInfo(staged.absolutePath, 0) ?: return false
-        val packageName = archive.packageName.orEmpty()
-        if (packageName.isEmpty()) return false
-        val target = when {
-            expectedVersionCode > 0 -> expectedVersionCode
-            Build.VERSION.SDK_INT >= 28 -> archive.longVersionCode
-            else -> @Suppress("DEPRECATION") archive.versionCode.toLong()
-        }
-        val before = installedVersion(context, packageName) ?: 0
-        context.sendBroadcast(
-            Intent(POINT_MOBILE_INSTALL).putExtra(POINT_MOBILE_PATH, staged.absolutePath)
-        )
-        val deadline = System.currentTimeMillis() + 120_000
-        while (System.currentTimeMillis() < deadline) {
-            Thread.sleep(500)
-            val now = installedVersion(context, packageName) ?: continue
-            if (now >= target && now > before) return true
-        }
-        return installedVersion(context, packageName)?.let { it >= target && it > before } == true
-    }
-
-    private fun installedVersion(context: Context, packageName: String): Long? = try {
-        val flags = if (Build.VERSION.SDK_INT >= 33)
-            PackageManager.PackageInfoFlags.of(0)
-        else
-            null
-        val info = if (flags != null)
-            context.packageManager.getPackageInfo(packageName, flags)
-        else
-            @Suppress("DEPRECATION") context.packageManager.getPackageInfo(packageName, 0)
-        info.longVersionCode
-    } catch (_: Exception) {
-        null
     }
 
     private fun stage(context: Context, source: File): File {

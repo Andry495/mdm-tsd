@@ -46,14 +46,6 @@ class AgentConfig(context: Context) {
         get() = prefs.getLong("packageReplacedAt", 0L)
         set(value) = prefs.edit().putLong("packageReplacedAt", value).apply()
 
-    var screenBlockedForUpdate: Boolean
-        get() = prefs.getBoolean("screenBlockedForUpdate", false)
-        set(value) = prefs.edit().putBoolean("screenBlockedForUpdate", value).apply()
-
-    var lastSessionBeforeUpdate: String
-        get() = prefs.getString("lastSessionBeforeUpdate", "") ?: ""
-        set(value) = prefs.edit().putString("lastSessionBeforeUpdate", value).apply()
-
     val ready: Boolean
         get() = server.startsWith("https://") && fingerprint.length == 64 && deviceId.isNotEmpty()
 

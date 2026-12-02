@@ -97,9 +97,7 @@
       const status = await fetch(`/devices/${id}/live/status`);
       if (status.ok) {
         const body = await status.json();
-        note.textContent = body.connected
-          ? "Сессия открыта. После обновления агента на терминале отключитесь и нажмите «Подключить» снова."
-          : "Нажмите «Подключить».";
+        note.textContent = body.connected ? "Сессия открыта." : "Нажмите «Подключить».";
         paint(!!body.connected);
         if (body.error) { error.hidden = false; error.textContent = body.error; }
         else error.hidden = true;

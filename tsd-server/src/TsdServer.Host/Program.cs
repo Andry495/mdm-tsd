@@ -272,7 +272,7 @@ app.MapPost("/devices/{id}/live/start", async (string id, HttpContext http, Port
     var device = await db.Devices.FirstOrDefaultAsync(x => x.Id == id);
     if (device is null || device.State != DeviceStates.Managed)
         return Results.NotFound();
-    var session = desk.Open(id, http.User.Identity?.Name ?? "", device.AgentCode ?? 0);
+    var session = desk.Open(id, http.User.Identity?.Name ?? "");
     return Results.Ok(new { sessionId = session.Id });
 }).RequireAuthorization();
 
@@ -391,16 +391,7 @@ static LiveSession? SessionForWait(AgentDesk desk, Device device, InstallOffer? 
         && !phase.Equals("нет", StringComparison.OrdinalIgnoreCase)
         && !phase.StartsWith("ошибка", StringComparison.OrdinalIgnoreCase))
         return null;
-    var live = desk.Session(device.Id);
-    if (live is null)
-        return null;
-    var code = device.AgentCode ?? 0;
-    if (code > 0 && live.OpenedForAgentCode > 0 && live.OpenedForAgentCode < code)
-    {
-        desk.Close(device.Id);
-        return null;
-    }
-    return live;
+    return desk.Session(device.Id);
 }
 
 static async Task<Device?> AuthorizedDevice(HttpRequest request, string sessionId, PortalDb db, CancellationToken cancellationToken)

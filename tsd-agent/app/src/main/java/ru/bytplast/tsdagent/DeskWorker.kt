@@ -28,7 +28,6 @@ class DeskWorker(private val context: Context, private val config: AgentConfig) 
                     return
                 }
                 AgentTrace.note("update", "портал прислал обновление $code")
-                ScreenStreamer.pauseForSelfUpdate(context)
                 if (DeviceOwner.isOwner(context) || OemInstall.present()) {
                     if (installing.compareAndSet(false, true)) {
                         AgentTrace.updatePhase = "установка $code"

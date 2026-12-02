@@ -20,7 +20,6 @@ public sealed class LiveSession
     public string Id { get; } = Guid.NewGuid().ToString("D");
     public string DeviceId { get; init; } = "";
     public string Operator { get; init; } = "";
-    public int OpenedForAgentCode { get; init; }
     public int Fps { get; init; } = 4;
     public int Width { get; init; } = 720;
     public byte[]? Frame { get; set; }
@@ -34,9 +33,9 @@ public sealed class AgentDesk
     readonly ConcurrentDictionary<string, TaskCompletionSource<bool>> _waiters = new();
     readonly ConcurrentDictionary<string, DateTime> _inflight = new();
 
-    public LiveSession Open(string deviceId, string oper, int agentCode)
+    public LiveSession Open(string deviceId, string oper)
     {
-        var session = new LiveSession { DeviceId = deviceId, Operator = oper, OpenedForAgentCode = agentCode };
+        var session = new LiveSession { DeviceId = deviceId, Operator = oper };
         _sessions[deviceId] = session;
         Poke(deviceId);
         return session;

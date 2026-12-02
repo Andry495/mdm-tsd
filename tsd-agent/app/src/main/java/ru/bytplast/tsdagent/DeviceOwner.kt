@@ -331,7 +331,7 @@ object OemInstall {
         val staged = stage(context, source)
         result.add(staged)
         try {
-            val download = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), source.name)
+            val download = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOAD), source.name)
             source.copyTo(download, overwrite = true)
             download.setReadable(true, false)
             result.add(download)

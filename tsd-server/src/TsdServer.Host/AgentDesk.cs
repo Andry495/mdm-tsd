@@ -21,6 +21,7 @@ public sealed class LiveSession
     public string DeviceId { get; init; } = "";
     public string Operator { get; init; } = "";
     public int OpenedForAgentCode { get; init; }
+    public DateTime OpenedAt { get; init; } = DateTime.UtcNow;
     public int Fps { get; init; } = 4;
     public int Width { get; init; } = 720;
     public byte[]? Frame { get; set; }

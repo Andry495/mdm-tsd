@@ -14,8 +14,8 @@ import javax.net.ssl.TrustManager
 import javax.net.ssl.X509ExtendedTrustManager
 
 object AgentInfo {
-    const val versionName = "1.0.36"
-    const val versionCode = 37
+    const val versionName = "1.0.37"
+    const val versionCode = 38
 }
 
 class PortalRegistrar(private val context: android.content.Context, private val config: AgentConfig) {

@@ -28,7 +28,7 @@ import javax.net.ssl.HttpsURLConnection
 object ScreenStreamer {
     private const val QUIET_AFTER_REPLACE_MS = 15 * 60_000L
     private const val QUIET_DURING_UPDATE_MS = 30 * 60_000L
-    private const val HOLD_AFTER_REPLACE_MS = 120_000L
+    private const val HOLD_AFTER_REPLACE_MS = 600_000L
 
     @Volatile private var sessionId: String? = null
     @Volatile private var running = false
@@ -57,6 +57,9 @@ object ScreenStreamer {
     }
 
     fun pauseForSelfUpdate(context: Context) {
+        val cfg = AgentConfig(context)
+        cfg.screenBlockedForUpdate = true
+        cfg.lastSessionBeforeUpdate = sessionId.orEmpty()
         extendQuiet(context, QUIET_DURING_UPDATE_MS)
         stop()
     }
@@ -103,32 +106,37 @@ object ScreenStreamer {
         return until
     }
 
-    private fun blockScreenPrompt(context: Context, sessionId: String): String? {
+    private fun blockScreenPrompt(context: Context, sessionId: String, sessionFresh: Boolean): String? {
+        val cfg = AgentConfig(context)
+        if (cfg.screenBlockedForUpdate) return "идёт обновление агента"
         if (DeskWorker.screenBusy()) return "идёт обновление агента"
-        val replacedAt = AgentConfig(context).packageReplacedAtMs
-        if (replacedAt > 0 && System.currentTimeMillis() - replacedAt < HOLD_AFTER_REPLACE_MS)
+        val blocked = cfg.lastSessionBeforeUpdate
+        if (blocked.isNotEmpty() && sessionId == blocked)
+            return "переподключите экран на портале"
+        val replacedAt = cfg.packageReplacedAtMs
+        if (replacedAt > 0 && System.currentTimeMillis() - replacedAt < HOLD_AFTER_REPLACE_MS && !sessionFresh)
             return "недавно обновление агента"
         val quietUntil = activeQuietUntil(context)
         if (System.currentTimeMillis() < quietUntil) {
             val stale = rememberedStaleSession(context)
             if (!stale.isNullOrEmpty() && sessionId == stale)
                 return "недавно обновление агента"
-            if (!stale.isNullOrEmpty() && sessionId != stale) {
-                clearQuiet(context)
-                return null
-            }
-            if (stale.isNullOrEmpty())
-                clearQuiet(context)
         }
         return null
     }
 
     fun ensure(context: Context, config: AgentConfig, session: JSONObject) {
         val id = session.getString("sessionId")
-        val block = blockScreenPrompt(context, id)
+        val fresh = session.optBoolean("fresh")
+        val block = blockScreenPrompt(context, id, fresh)
         if (block != null) {
             AgentTrace.note("screen", "экран отложен: $block")
             return
+        }
+        val blockedBefore = AgentConfig(context).lastSessionBeforeUpdate
+        if (fresh || (blockedBefore.isNotEmpty() && id != blockedBefore)) {
+            AgentConfig(context).lastSessionBeforeUpdate = ""
+            clearQuiet(context)
         }
         if (sessionId == id && (running || asking)) return
         if (declined == id) return

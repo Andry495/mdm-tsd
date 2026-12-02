@@ -194,7 +194,13 @@ app.MapPost("/api/agent/wait", async (AgentCall body, HttpContext http, PortalDb
             sha256 = pending.Sha256,
             url = pending.Url
         },
-        session = session is null ? null : new { sessionId = session.Id, fps = session.Fps, width = session.Width }
+        session = session is null ? null : new
+        {
+            sessionId = session.Id,
+            fps = session.Fps,
+            width = session.Width,
+            fresh = (DateTime.UtcNow - session.OpenedAt).TotalSeconds < 180
+        }
     });
 });
 

@@ -27,9 +27,6 @@ class HomeActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         val config = AgentConfig(this)
-        val build = findViewById<TextView>(R.id.build)
-        val info = packageInfo()
-        build.text = "Сборка ${info.versionName} (${info.longVersionCode}) · тихое обновление"
         val status = findViewById<TextView>(R.id.status)
         if (config.ready) {
             startForegroundService(Intent(this, AgentService::class.java))
@@ -140,6 +137,4 @@ class HomeActivity : AppCompatActivity() {
     } catch (_: PackageManager.NameNotFoundException) {
         null
     }
-
-    private fun packageInfo() = packageManager.getPackageInfo(packageName, 0)
 }

@@ -311,7 +311,6 @@ object OemInstall {
             else -> @Suppress("DEPRECATION") archive.versionCode.toLong()
         }
         val before = installedVersion(context, packageName) ?: 0
-        AgentTrace.updatePhase = "установка $target"
         for (apk in paths) {
             AgentTrace.note("update", "point mobile silent install $target: ${apk.absolutePath}")
             context.sendBroadcast(

@@ -30,7 +30,6 @@ class DeskWorker(private val context: Context, private val config: AgentConfig) 
                 AgentTrace.note("update", "портал прислал обновление $code")
                 if (DeviceOwner.isOwner(context) || OemInstall.present()) {
                     if (installing.compareAndSet(false, true)) {
-                        AgentTrace.updatePhase = "установка $code"
                         Thread {
                             val error = try {
                                 CommandServer(context, config).installLocal(update)

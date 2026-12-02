@@ -10,7 +10,5 @@ local.properties
 *.pfx
 *.jks
 *.keystore
-tsd-agent/keystore.properties
-tsd-agent/agent-release.keystore
 *.apk
 .ci-apk/

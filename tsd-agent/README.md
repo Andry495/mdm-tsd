@@ -2,7 +2,7 @@
 
 Приложение `ru.bytplast.tsdagent`. Оно стоит на телефоне или ТСД, само выходит на портал и ставит остальные пакеты. Общая схема — [корневой README](../README.md). Сообщения — в [протоколе](../tsd-server/PROTOCOL.md).
 
-Текущая линия версий собирается как `versionName` / `versionCode` в `app/build.gradle.kts` и теми же числами в `AgentInfo`. Оба места меняются вместе. Сейчас это `1.0.33` и код `34`. На портале телефон считается обновлённым по коду версии, который процесс сообщает после запуска.
+Текущая линия версий собирается как `versionName` / `versionCode` в `app/build.gradle.kts` и теми же числами в `AgentInfo`. Оба места меняются вместе. Сейчас это `1.0.31` и код `32`. На портале телефон считается обновлённым по коду версии, который процесс сообщает после запуска.
 
 ## Сборка
 
@@ -12,37 +12,13 @@
 | minSdk | 29, Android 10 |
 | targetSdk | 34 |
 | Язык | Kotlin |
-| Подпись release | **release keystore** в CI (см. ниже); без него — debug, только для локальной отладки |
+| Подпись release | debug-ключ, чтобы обновление вставало поверх предыдущей сборки |
 
 ```text
 gradle.bat -p tsd-agent assembleRelease --offline
 ```
 
 Нужны `JAVA_HOME` на JDK 17 и `sdk.dir` в `local.properties`. Готовый APK — `app/build/outputs/apk/release/app-release.apk`. Его загружают на `/catalog`: следующий `wait` уже стоящих терминалов забирает больший `versionCode` сам. Копия в `seed` нужна только для первого импорта при старте контейнера. Исходники на сервер портала не копируются.
-
-### Подпись release (GitLab CI)
-
-Без корпоративного ключа сборка `assembleRelease` подписывается **debug-ключом Gradle**. На Point Mobile при обновлении с портала это часто запускает **Google Play Защиту** («вредоносное приложение заблокировано», verdict install-time verify), отдельно от диалога «Установить обновление?».
-
-В раннере задайте masked-переменные:
-
-| Переменная | Смысл |
-|---|---|
-| `AGENT_KEYSTORE_B64` | Keystore (`.jks`/`.keystore`) в base64 |
-| `AGENT_KEYSTORE_PASSWORD` | Пароль хранилища |
-| `AGENT_KEY_ALIAS` | Алиас ключа (по умолчанию `tsd-agent`) |
-| `AGENT_KEY_PASSWORD` | Пароль ключа |
-
-`ci/build-agent.sh` раскладывает keystore в `tsd-agent/agent-release.keystore` и `keystore.properties` (оба в `.gitignore`). SHA-256 сертификата передайте в **PMDM / Scan2Stage** в allowlist `ru.bytplast.tsdagent`.
-
-Локально: скопируйте `keystore.properties.example` → `keystore.properties` и положите тот же keystore, что в CI.
-
-### Point Mobile PM451: Play Protect и тихая установка
-
-- Широковещание `device.intent.action.SILENT_INSTALL` на этой прошивке обрабатывает **`device.apps.scan2set`**. Установка всё равно идёт через PackageManager → **VerifyApps / Play Protect**.
-- Только правки в агенте **не отключают** Play Protect. Нужны: **release-подпись** + политика OEM (**allowlist** / снятие install-time verify для managed device в PMDM).
-- Агент на PM **не откатывается** на `PackageInstaller` для своего APK (нет окна «Установить?» со стороны агента). Блок Protect — отдельный экран.
-- После обновления разрешение на запись экрана **сбрасывается** (Android). Портал закрывает старую сессию при росте `agentCode`; для картинки снова «Подключить» и один системный «Начать» — это норма без Device Owner.
 
 ## Экраны и служба
 

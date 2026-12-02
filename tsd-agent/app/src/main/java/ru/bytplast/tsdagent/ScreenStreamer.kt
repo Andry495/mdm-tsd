@@ -30,7 +30,6 @@ object ScreenStreamer {
     @Volatile private var running = false
     @Volatile private var asking = false
     @Volatile private var declined: String? = null
-    @Volatile private var screenQuietUntil = 0L
     private var projection: MediaProjection? = null
     private var display: VirtualDisplay? = null
     @Volatile private var reader: ImageReader? = null
@@ -51,17 +50,8 @@ object ScreenStreamer {
         mountSurface(context, granted, boundWidth)
     }
 
-    fun pauseAfterPackageReplace() {
-        screenQuietUntil = System.currentTimeMillis() + 120_000
-        stop()
-    }
-
     fun ensure(context: Context, config: AgentConfig, session: JSONObject) {
         val id = session.getString("sessionId")
-        if (System.currentTimeMillis() < screenQuietUntil) {
-            AgentTrace.note("screen", "экран отложен: недавно обновление агента")
-            return
-        }
         if (sessionId == id && (running || asking)) return
         if (declined == id) return
         detachCapture()

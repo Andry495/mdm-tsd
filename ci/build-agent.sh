@@ -36,18 +36,6 @@ yes | "$sdk" --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root/tsd-agent"
 printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
-if [ -n "${AGENT_KEYSTORE_B64:-}" ]; then
-  echo "$AGENT_KEYSTORE_B64" | base64 -d > agent-release.keystore
-  cat > keystore.properties <<EOF
-storeFile=agent-release.keystore
-storePassword=${AGENT_KEYSTORE_PASSWORD:?}
-keyAlias=${AGENT_KEY_ALIAS:-tsd-agent}
-keyPassword=${AGENT_KEY_PASSWORD:?}
-EOF
-  echo "release keystore from CI"
-else
-  echo "AGENT_KEYSTORE_B64 not set — release APK will use debug signature (Play Protect risk on PM)"
-fi
 chmod +x ./gradlew
 ./gradlew assembleRelease --no-daemon
 test -f app/build/outputs/apk/release/app-release.apk

@@ -11,8 +11,8 @@ android {
         applicationId = "ru.bytplast.tsdagent"
         minSdk = 29
         targetSdk = 34
-        versionCode = 29
-        versionName = "1.0.28"
+        versionCode = 30
+        versionName = "1.0.29"
     }
 
     buildTypes {

@@ -164,7 +164,8 @@ class CommandServer(private val context: Context, private val config: AgentConfi
                 return "sha256 mismatch"
             }
             if (!DeviceOwner.isOwner(context)) {
-                when (OemInstall.tryInstall(context, file)) {
+                val expected = message.optInt("versionCode").toLong()
+                when (OemInstall.tryInstall(context, file, expected)) {
                     true -> return null
                     false -> if (!DeviceOwner.canInstall(context)) return "производитель не поставил пакет"
                     null -> if (!DeviceOwner.canInstall(context)) return "нужно разрешить установку пакетов"

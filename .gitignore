@@ -11,4 +11,3 @@ local.properties
 *.jks
 *.keystore
 *.apk
-.ci-apk/

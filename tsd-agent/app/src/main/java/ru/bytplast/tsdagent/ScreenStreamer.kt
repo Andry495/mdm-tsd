@@ -26,11 +26,15 @@ import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.HttpsURLConnection
 
 object ScreenStreamer {
+    private const val QUIET_AFTER_REPLACE_MS = 15 * 60_000L
+    private const val QUIET_DURING_UPDATE_MS = 30 * 60_000L
+
     @Volatile private var sessionId: String? = null
     @Volatile private var running = false
     @Volatile private var asking = false
     @Volatile private var declined: String? = null
     @Volatile private var screenQuietUntil = 0L
+    @Volatile private var staleSessionWhileQuiet: String? = null
     private var projection: MediaProjection? = null
     private var display: VirtualDisplay? = null
     @Volatile private var reader: ImageReader? = null
@@ -51,16 +55,56 @@ object ScreenStreamer {
         mountSurface(context, granted, boundWidth)
     }
 
-    fun pauseAfterPackageReplace() {
-        screenQuietUntil = System.currentTimeMillis() + 120_000
+    fun pauseForSelfUpdate(context: Context) {
+        extendQuiet(context, QUIET_DURING_UPDATE_MS)
         stop()
+    }
+
+    fun pauseAfterPackageReplace(context: Context) {
+        extendQuiet(context, QUIET_AFTER_REPLACE_MS)
+        stop()
+    }
+
+    private fun extendQuiet(context: Context, extraMs: Long) {
+        staleSessionWhileQuiet = sessionId
+        val until = maxOf(
+            screenQuietUntil,
+            AgentConfig(context).screenQuietUntilMs,
+            System.currentTimeMillis() + extraMs
+        )
+        screenQuietUntil = until
+        AgentConfig(context).screenQuietUntilMs = until
+    }
+
+    private fun clearQuiet(context: Context) {
+        screenQuietUntil = 0L
+        staleSessionWhileQuiet = null
+        AgentConfig(context).screenQuietUntilMs = 0L
+    }
+
+    private fun activeQuietUntil(context: Context): Long {
+        val stored = AgentConfig(context).screenQuietUntilMs
+        val until = maxOf(screenQuietUntil, stored)
+        screenQuietUntil = until
+        return until
     }
 
     fun ensure(context: Context, config: AgentConfig, session: JSONObject) {
         val id = session.getString("sessionId")
-        if (System.currentTimeMillis() < screenQuietUntil) {
-            AgentTrace.note("screen", "экран отложен: недавно обновление агента")
-            return
+        val quietUntil = activeQuietUntil(context)
+        if (System.currentTimeMillis() < quietUntil) {
+            val stale = staleSessionWhileQuiet
+            if (!stale.isNullOrEmpty() && id == stale) {
+                AgentTrace.note("screen", "экран отложен: недавно обновление агента")
+                return
+            }
+            if (!stale.isNullOrEmpty()) {
+                AgentTrace.note("screen", "новая сессия оператора после обновления")
+                clearQuiet(context)
+            } else {
+                AgentTrace.note("screen", "экран отложен: недавно обновление агента")
+                return
+            }
         }
         if (sessionId == id && (running || asking)) return
         if (declined == id) return

@@ -34,6 +34,10 @@ class AgentConfig(context: Context) {
         get() = prefs.getBoolean("askedBattery", false)
         set(value) = prefs.edit().putBoolean("askedBattery", value).apply()
 
+    var screenQuietUntilMs: Long
+        get() = prefs.getLong("screenQuietUntil", 0L)
+        set(value) = prefs.edit().putLong("screenQuietUntil", value).apply()
+
     val ready: Boolean
         get() = server.startsWith("https://") && fingerprint.length == 64 && deviceId.isNotEmpty()
 

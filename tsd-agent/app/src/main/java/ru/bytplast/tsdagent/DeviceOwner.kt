@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -32,6 +33,7 @@ object DeviceOwner {
         val app = context.applicationContext
         if (isOwner(app)) {
             enableControl(app)
+            OemInstall.prepare(app)
             AgentTrace.note("owner", "агент уже владелец устройства")
             return
         }
@@ -46,9 +48,11 @@ object DeviceOwner {
         }
         if (isOwner(app)) {
             enableControl(app)
+            OemInstall.prepare(app)
             AgentTrace.note("owner", "агент назначен владельцем устройства")
             return
         }
+        OemInstall.prepare(app)
         AgentTrace.note("owner", "владелец при установке не назначен. " + reasons.joinToString(" "))
     }
 
@@ -221,12 +225,60 @@ object DeviceOwner {
 }
 
 object OemInstall {
+    private const val POINT_MOBILE_INSTALL = "device.intent.action.SILENT_INSTALL"
+    private const val POINT_MOBILE_PATH = "device.intent.extra.PACKAGE_PATH"
+
     private val classes = listOf(
         "android.device.DeviceManager",
         "com.chainway.deviceapi.DeviceManager"
     )
 
-    fun present(): Boolean = classes.any { load(it) != null }
+    fun present(): Boolean = classes.any { load(it) != null } || pointMobile()
+
+    fun pointMobile(): Boolean {
+        if (Build.MANUFACTURER.equals("POINTMOBILE", ignoreCase = true)) return true
+        return Build.PRODUCT.orEmpty().startsWith("PM", ignoreCase = true)
+    }
+
+    fun prepare(context: Context) {
+        try {
+            File(
+                android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
+                "tsd-agent-update.apk"
+            ).delete()
+        } catch (_: Exception) {
+        }
+        val control = control() ?: return
+        val type = control.javaClass
+        invoke(type, control, "setNonMarketAppsAllowed", true)
+        invoke(type, control, "setEnabledScreenCapture", true)
+        val component = ComponentName(context, AgentAccessibility::class.java).flattenToString()
+        val set = try {
+            type.getMethod("setSetting", Int::class.javaPrimitiveType, String::class.java, String::class.java)
+        } catch (_: Exception) {
+            null
+        }
+        if (set != null) {
+            for (namespace in intArrayOf(1, 2, 3, 0)) {
+                try {
+                    set.invoke(control, namespace, "enabled_accessibility_services", component)
+                    set.invoke(control, namespace, "accessibility_enabled", "1")
+                } catch (_: Exception) {
+                }
+            }
+        }
+        val written = Settings.Secure.getString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ).orEmpty()
+        AgentTrace.note(
+            "owner",
+            if (written.contains(context.packageName))
+                "производитель включил специальные возможности"
+            else
+                "производитель не записал специальные возможности"
+        )
+    }
 
     fun tryOwner(admin: ComponentName): String {
         val notes = mutableListOf<String>()
@@ -262,6 +314,7 @@ object OemInstall {
     }
 
     fun tryInstall(context: Context, source: File): Boolean? {
+        if (pointMobile()) return pointMobileInstall(context, source)
         val staged = stage(context, source)
         val paths = listOf(staged.absolutePath, "file://" + staged.absolutePath, source.absolutePath).distinct()
         var seen = false
@@ -282,6 +335,85 @@ object OemInstall {
             }
         }
         return if (seen) false else null
+    }
+
+    private fun pointMobileInstall(context: Context, source: File): Boolean {
+        prepare(context)
+        val staged = publish(context, source)
+        val archive = context.packageManager.getPackageArchiveInfo(staged.absolutePath, 0) ?: return false
+        val packageName = archive.packageName.orEmpty()
+        if (packageName.isEmpty()) return false
+        val target = if (Build.VERSION.SDK_INT >= 28) archive.longVersionCode else {
+            @Suppress("DEPRECATION")
+            archive.versionCode.toLong()
+        }
+        val before = installedVersion(context, packageName)
+        AgentTrace.note("update", "point mobile silent install $target: ${staged.absolutePath}")
+        val intent = Intent(POINT_MOBILE_INSTALL).putExtra(POINT_MOBILE_PATH, staged.absolutePath)
+        context.sendBroadcast(Intent(intent).setPackage("device.apps.scan2set"))
+        context.sendBroadcast(intent)
+        val deadline = System.currentTimeMillis() + 90_000
+        while (System.currentTimeMillis() < deadline) {
+            Thread.sleep(500)
+            val now = installedVersion(context, packageName) ?: continue
+            if (now >= target && (before == null || now > before)) return true
+        }
+        AgentTrace.note("update", "point mobile silent install не подтвердился")
+        return false
+    }
+
+    private fun installedVersion(context: Context, packageName: String): Long? = try {
+        val info = context.packageManager.getPackageInfo(packageName, 0)
+        if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else {
+            @Suppress("DEPRECATION")
+            info.versionCode.toLong()
+        }
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun control(): Any? = try {
+        val type = Class.forName("device.sdk.Control")
+        type.getMethod("getInstance").invoke(null)
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun invoke(type: Class<*>, target: Any, name: String, value: Boolean) {
+        try {
+            type.getMethod(name, Boolean::class.javaPrimitiveType).invoke(target, value)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun publish(context: Context, source: File): File {
+        val staged = stage(context, source)
+        return try {
+            val name = "tsd-agent-update.apk"
+            val dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+            val file = File(dir, name)
+            if (file.exists()) file.delete()
+            val values = android.content.ContentValues()
+            values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
+            values.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/vnd.android.package-archive")
+            values.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
+            if (Build.VERSION.SDK_INT >= 29)
+                values.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+            val uri = context.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: return staged
+            context.contentResolver.openOutputStream(uri).use { out ->
+                if (out == null) return staged
+                source.inputStream().use { it.copyTo(out) }
+            }
+            if (Build.VERSION.SDK_INT >= 29) {
+                values.clear()
+                values.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
+                context.contentResolver.update(uri, values, null, null)
+            }
+            if (file.exists()) file else staged
+        } catch (_: Exception) {
+            staged
+        }
     }
 
     private fun stage(context: Context, source: File): File {

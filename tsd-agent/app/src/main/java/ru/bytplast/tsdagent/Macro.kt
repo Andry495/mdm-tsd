@@ -3,10 +3,13 @@ package ru.bytplast.tsdagent
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Path
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import org.json.JSONObject
@@ -74,7 +77,23 @@ class MacroPlayer(private val context: android.content.Context, private val conf
 }
 
 class AgentAccessibility : AccessibilityService() {
-    override fun onServiceConnected() { instance = this }
+    override fun onServiceConnected() {
+        instance = this
+        if (Build.VERSION.SDK_INT < 30) return
+        Thread {
+            try {
+                Thread.sleep(400)
+            } catch (_: InterruptedException) {
+                return@Thread
+            }
+            val bitmap = frame(320)
+            AgentTrace.note(
+                "screen",
+                if (bitmap != null) "пробный снимок ${bitmap.width}x${bitmap.height} без запроса" else "пробный снимок не вышел"
+            )
+            bitmap?.recycle()
+        }.start()
+    }
     override fun onDestroy() { if (instance == this) instance = null }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
     override fun onInterrupt() {}
@@ -105,6 +124,50 @@ class AgentAccessibility : AccessibilityService() {
         val args = Bundle()
         args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
         target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+    }
+
+    fun frame(maxWidth: Int): Bitmap? {
+        if (Build.VERSION.SDK_INT < 30) return null
+        val latch = CountDownLatch(1)
+        val box = arrayOfNulls<Bitmap>(1)
+        try {
+            takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
+                override fun onSuccess(result: ScreenshotResult) {
+                    try {
+                        val hardware = result.hardwareBuffer
+                        val wrapped = Bitmap.wrapHardwareBuffer(hardware, result.colorSpace)
+                        hardware.close()
+                        if (wrapped != null) box[0] = software(wrapped, maxWidth)
+                    } catch (_: Exception) {
+                    } finally {
+                        latch.countDown()
+                    }
+                }
+
+                override fun onFailure(errorCode: Int) {
+                    AgentTrace.note("screen", "снимок специальных возможностей отклонён: $errorCode")
+                    latch.countDown()
+                }
+            })
+        } catch (ex: Exception) {
+            AgentTrace.note("screen", "снимок специальных возможностей: " + (ex.message ?: ex.javaClass.simpleName))
+            return null
+        }
+        latch.await(1500, TimeUnit.MILLISECONDS)
+        return box[0]
+    }
+
+    private fun software(source: Bitmap, maxWidth: Int): Bitmap {
+        val soft = if (source.config == Bitmap.Config.HARDWARE) {
+            val copy = source.copy(Bitmap.Config.ARGB_8888, false)
+            source.recycle()
+            copy ?: source
+        } else source
+        if (maxWidth <= 0 || soft.width <= maxWidth) return soft
+        val height = (soft.height * (maxWidth.toFloat() / soft.width)).toInt().coerceAtLeast(1)
+        val scaled = Bitmap.createScaledBitmap(soft, maxWidth, height, true)
+        if (scaled !== soft) soft.recycle()
+        return scaled
     }
 
     fun key(code: String): Boolean = when (code) {

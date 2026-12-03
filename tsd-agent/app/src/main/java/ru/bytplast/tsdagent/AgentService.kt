@@ -44,6 +44,7 @@ class AgentService : Service() {
             startInForeground(false, false)
         }
         DeviceOwner.enableControl(this)
+        OemInstall.prepare(this)
         if (DeviceOwner.isOwner(this) && CertInstaller.pending(config)) {
             Thread {
                 try {
@@ -74,6 +75,14 @@ class AgentService : Service() {
                 startInForeground(false, false)
             } catch (_: Exception) {
             }
+        }
+    }
+
+    fun showLive(live: Boolean) {
+        streaming = live
+        try {
+            startInForeground(holdingProjection, live)
+        } catch (_: Exception) {
         }
     }
 
@@ -108,7 +117,7 @@ class AgentService : Service() {
         val name = deviceName(this)
         shownName = name
         val text = when {
-            projection && live -> "Показывает экран порталу"
+            live -> "Показывает экран порталу"
             projection -> "Разрешение на экран сохранено"
             else -> "Сообщает порталу, что устройство включено"
         }

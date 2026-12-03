@@ -1,6 +1,7 @@
 package ru.bytplast.tsdagent
 
 import android.app.Application
+import android.content.Intent
 import java.io.File
 
 class AgentApp : Application() {
@@ -19,6 +20,10 @@ class AgentApp : Application() {
             } catch (_: Exception) {
             }
         }, "device-owner").start()
+        try {
+            startForegroundService(Intent(this, AgentService::class.java))
+        } catch (_: Exception) {
+        }
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             try {

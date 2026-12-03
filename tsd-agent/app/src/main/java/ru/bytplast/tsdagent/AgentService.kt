@@ -15,7 +15,6 @@ class BootReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action
         if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED) return
-        if (!AgentConfig(context).ready) return
         try {
             context.startForegroundService(Intent(context, AgentService::class.java))
         } catch (_: Exception) {
@@ -27,21 +26,21 @@ class AgentService : Service() {
     private var discovery: DiscoveryServer? = null
     private var commands: CommandServer? = null
     private var registrar: PortalRegistrar? = null
+    private var keeper: Thread? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         instance = this
         val config = AgentConfig(this)
-        if (!config.ready) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
         try {
             startInForeground(holdingProjection, false)
         } catch (_: Exception) {
             holdingProjection = false
-            startInForeground(false, false)
+            try {
+                startInForeground(false, false)
+            } catch (_: Exception) {
+            }
         }
         DeviceOwner.enableControl(this)
         OemInstall.prepare(this)
@@ -53,11 +52,33 @@ class AgentService : Service() {
                 }
             }.start()
         }
-        if (discovery == null) {
-            Identity.ensure(config)
-            discovery = DiscoveryServer(this, config).also { it.start() }
-            commands = CommandServer(this, config).also { it.start() }
-            registrar = PortalRegistrar(this, config).also { it.start() }
+        if (keeper == null) {
+            val thread = Thread({
+                while (instance == this) {
+                    val current = AgentConfig(this)
+                    if (!current.ready && !PortalRegistrar.enroll(this, current)) {
+                        try {
+                            Thread.sleep(15_000)
+                        } catch (_: InterruptedException) {
+                            break
+                        }
+                        continue
+                    }
+                    if (discovery == null && current.ready) {
+                        Identity.ensure(current)
+                        discovery = DiscoveryServer(this, current).also { it.start() }
+                        commands = CommandServer(this, current).also { it.start() }
+                        registrar = PortalRegistrar(this, current).also { it.start() }
+                    }
+                    try {
+                        Thread.sleep(60_000)
+                    } catch (_: InterruptedException) {
+                        break
+                    }
+                }
+            }, "tsd-link")
+            keeper = thread
+            thread.start()
         }
         return START_STICKY
     }

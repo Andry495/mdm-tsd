@@ -136,6 +136,7 @@ public sealed class DiscoveryService
             {
                 Id = announce.DeviceId,
                 Serial = announce.Serial,
+                AndroidId = string.IsNullOrWhiteSpace(announce.AndroidId) ? null : announce.AndroidId,
                 Manufacturer = announce.Manufacturer,
                 Name = string.IsNullOrWhiteSpace(announce.Name) ? null : announce.Name.Trim(),
                 Model = announce.Model,
@@ -166,6 +167,8 @@ public sealed class DiscoveryService
             return;
         }
         device.Serial = announce.Serial;
+        if (!string.IsNullOrWhiteSpace(announce.AndroidId))
+            device.AndroidId = announce.AndroidId;
         device.Manufacturer = announce.Manufacturer;
         device.Model = announce.Model;
         device.Android = announce.Android;
@@ -185,12 +188,17 @@ public sealed class DiscoveryService
         {
             var sameAndroid = !string.IsNullOrWhiteSpace(current.AndroidId) && current.AndroidId == old.AndroidId;
             var sameSerial = !string.IsNullOrWhiteSpace(current.Serial) && current.Serial == old.Serial;
+            var sameName = !string.IsNullOrWhiteSpace(current.Name)
+                && !string.Equals(current.Name, current.Model, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(current.Name.Trim(), old.Name?.Trim(), StringComparison.OrdinalIgnoreCase)
+                && string.Equals(current.Manufacturer, old.Manufacturer, StringComparison.OrdinalIgnoreCase)
+                && (old.LastSeenAt is null || old.LastSeenAt < DateTime.UtcNow.AddMinutes(-10));
             var samePlace = string.Equals(current.Manufacturer, old.Manufacturer, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(current.Model, old.Model, StringComparison.OrdinalIgnoreCase)
                 && !string.IsNullOrWhiteSpace(current.LastAddress)
                 && current.LastAddress == old.LastAddress
                 && (old.LastSeenAt is null || old.LastSeenAt < DateTime.UtcNow.AddMinutes(-10));
-            if (!sameAndroid && !sameSerial && !samePlace)
+            if (!sameAndroid && !sameSerial && !sameName && !samePlace)
                 continue;
             if (old.State == DeviceStates.Managed && current.State == DeviceStates.Pending)
             {
@@ -273,6 +281,7 @@ public sealed class Announce
     public int Protocol { get; set; }
     public string DeviceId { get; set; } = "";
     public string? Serial { get; set; }
+    public string? AndroidId { get; set; }
     public string? Manufacturer { get; set; }
     public string? Name { get; set; }
     public string? Model { get; set; }

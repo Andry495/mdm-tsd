@@ -14,12 +14,13 @@ import javax.net.ssl.TrustManager
 import javax.net.ssl.X509ExtendedTrustManager
 
 object AgentInfo {
-    const val versionName = "1.0.30"
-    const val versionCode = 31
+    const val versionName = "1.0.31"
+    const val versionCode = 32
 }
 
 class PortalRegistrar(private val context: android.content.Context, private val config: AgentConfig) {
     @Volatile private var running = false
+    private var reportedState = ""
 
     fun start() {
         if (running) return
@@ -52,16 +53,12 @@ class PortalRegistrar(private val context: android.content.Context, private val 
 
     fun announce(): String {
         val nonce = (System.currentTimeMillis() / 1000).toString()
-        val serial = try {
-            Build.getSerial()
-        } catch (_: SecurityException) {
-            ""
-        }
         val body = JSONObject()
             .put("type", "announce")
             .put("protocol", 1)
             .put("deviceId", config.deviceId)
-            .put("serial", serial)
+            .put("serial", deviceSerial())
+            .put("androidId", Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID) ?: "")
             .put("manufacturer", Build.MANUFACTURER)
             .put("name", deviceName(context))
             .put("model", Build.MODEL)
@@ -91,6 +88,10 @@ class PortalRegistrar(private val context: android.content.Context, private val 
             JSONObject(text).optString("state")
         } catch (_: Exception) {
             ""
+        }
+        if (state != reportedState) {
+            reportedState = state
+            AgentTrace.note("link", "портал: $state")
         }
         return when (state) {
             "pending" -> "Портал записал устройство и ждёт подтверждения."
@@ -129,6 +130,33 @@ class PortalRegistrar(private val context: android.content.Context, private val 
     }
 
     companion object {
+        private var lastEnrollError = ""
+
+        fun enroll(context: android.content.Context, config: AgentConfig): Boolean {
+            if (config.ready) return true
+            val typed = config.server.trim().trimEnd('/')
+            val server = if (typed.startsWith("https://")) typed else "https://mdm-tsd"
+            return try {
+                val json = fetchBootstrap(server)
+                val published = json.optString("server").trim().trimEnd('/')
+                config.server = if (published.startsWith("https://")) published else server
+                config.fingerprint = json.getString("fingerprint")
+                val site = json.optString("site").trim()
+                config.site = site.ifEmpty { "mdm-tsd" }
+                Identity.ensure(config)
+                lastEnrollError = ""
+                AgentTrace.note("link", "портал ${config.server} найден, начинаю обмен")
+                true
+            } catch (ex: Exception) {
+                val text = ex.message ?: "портал не ответил"
+                if (text != lastEnrollError) {
+                    lastEnrollError = text
+                    AgentTrace.note("link", text)
+                }
+                false
+            }
+        }
+
         fun fetchBootstrap(server: String): JSONObject {
             var seen = ""
             val trust = object : X509ExtendedTrustManager() {
@@ -174,6 +202,22 @@ class PortalRegistrar(private val context: android.content.Context, private val 
             connection.readTimeout = 15000
             return connection
         }
+    }
+}
+
+internal fun deviceSerial(): String {
+    try {
+        val value = Build.getSerial()
+        if (!value.isNullOrBlank() && !value.equals("unknown", ignoreCase = true)) return value
+    } catch (_: Exception) {
+    }
+    return try {
+        val type = Class.forName("android.os.SystemProperties")
+        val value = type.getMethod("get", String::class.java, String::class.java)
+            .invoke(null, "ro.serialno", "") as String
+        if (value.isBlank() || value.equals("unknown", ignoreCase = true)) "" else value
+    } catch (_: Exception) {
+        ""
     }
 }
 

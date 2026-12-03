@@ -166,7 +166,7 @@ class CommandServer(private val context: Context, private val config: AgentConfi
             if (!DeviceOwner.isOwner(context)) {
                 when (OemInstall.tryInstall(context, file)) {
                     true -> return null
-                    false -> if (!DeviceOwner.canInstall(context)) return "производитель не поставил пакет"
+                    false -> if (OemInstall.pointMobile() || !DeviceOwner.canInstall(context)) return "производитель не поставил пакет"
                     null -> if (!DeviceOwner.canInstall(context)) return "нужно разрешить установку пакетов"
                 }
             }

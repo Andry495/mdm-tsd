@@ -356,8 +356,12 @@ object OemInstall {
         while (System.currentTimeMillis() < deadline) {
             Thread.sleep(500)
             val now = installedVersion(context, packageName) ?: continue
-            if (now >= target && (before == null || now > before)) return true
+            if (now >= target && (before == null || now > before)) {
+                staged.delete()
+                return true
+            }
         }
+        staged.delete()
         AgentTrace.note("update", "point mobile silent install не подтвердился")
         return false
     }

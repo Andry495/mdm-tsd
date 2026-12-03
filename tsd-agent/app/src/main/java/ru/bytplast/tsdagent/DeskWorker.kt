@@ -38,7 +38,7 @@ class DeskWorker(private val context: Context, private val config: AgentConfig) 
                             }
                             if (error == null) return@Thread
                             installing.set(false)
-                            if (!DeviceOwner.isOwner(context)) {
+                            if (!DeviceOwner.isOwner(context) && !OemInstall.pointMobile()) {
                                 AgentTrace.note("update", error)
                                 UpdateActivity.open(context, update)
                                 return@Thread

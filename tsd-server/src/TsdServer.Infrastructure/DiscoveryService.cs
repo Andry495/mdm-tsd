@@ -21,6 +21,13 @@ public sealed class PortalOptions
     public string CertKeyPath { get; set; } = "/certs/portal.key";
     public string AdminLogin { get; set; } = "admin";
     public string AdminPassword { get; set; } = "";
+    public string SigningKeystore { get; set; } = "";
+    public string SigningKeyAlias { get; set; } = "";
+    public string SigningStorePassword { get; set; } = "";
+    public string SigningKeyPassword { get; set; } = "";
+    public string ApkSignerJar { get; set; } = "/opt/android-build-tools/lib/apksigner.jar";
+    public string ZipAlign { get; set; } = "/opt/android-build-tools/zipalign";
+    public string JavaBin { get; set; } = "java";
 }
 
 public sealed class DiscoveryService

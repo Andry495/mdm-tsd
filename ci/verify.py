@@ -68,9 +68,35 @@ def apk_identity():
     number = re.search(r"versionCode='([^']+)'", text)
     if not name or not number:
         raise SystemExit("из APK не прочиталась версия")
-    digest = hashlib.sha256(APK.read_bytes()).hexdigest()
-    print("apk", name.group(1), number.group(1), digest)
-    return name.group(1), int(number.group(1)), digest
+    print("apk", name.group(1), number.group(1))
+    return name.group(1), int(number.group(1))
+
+
+def digest_of(blob):
+    return hashlib.sha256(blob).hexdigest()
+
+
+def signer_of(apk_path):
+    tools = sorted(Path("/opt/android-sdk/build-tools").glob("*/apksigner"))
+    if not tools:
+        raise SystemExit("apksigner не найден")
+    code, text = run([str(tools[-1]), "verify", "--print-certs", str(apk_path)])
+    match = re.search(r"certificate SHA-256 digest: ([0-9a-fA-F]+)", text)
+    if code != 0 or not match:
+        raise SystemExit("у пакета каталога не читается подпись")
+    return match.group(1).lower()
+
+
+def portal_signer():
+    store = Path("/opt/tsd-portal/data/secrets/portal.keystore")
+    alias = env_value("Portal__SigningKeyAlias")
+    password = env_value("Portal__SigningStorePassword")
+    keytool = "/usr/lib/jvm/java-17-openjdk-amd64/bin/keytool"
+    code, text = run([keytool, "-list", "-keystore", str(store), "-storepass", password, "-alias", alias])
+    match = re.search(r"SHA-256:\s*([0-9A-Fa-f:]+)", text)
+    if code != 0 or not match:
+        raise SystemExit("не прочитался ключ портала")
+    return match.group(1).replace(":", "").lower()
 
 
 def token_from(page):
@@ -144,14 +170,28 @@ def main():
         raise SystemExit("APK сборки нет")
     health()
     image_revision()
-    version_name, version_code, digest = apk_identity()
+    version_name, version_code = apk_identity()
     catalog = publish(version_name)
     item = next((row for row in catalog.get("items", []) if row.get("packageName") == "ru.bytplast.tsdagent"), None)
     if item is None:
         raise SystemExit("в каталоге нет агента")
     print("catalog", item.get("versionName"), item.get("versionCode"), item.get("sha256"))
-    if item.get("versionName") != version_name or int(item.get("versionCode")) != version_code or item.get("sha256") != digest:
+    if item.get("versionName") != version_name or int(item.get("versionCode")) != version_code:
         raise SystemExit("каталог расходится со собранным APK")
+    path = urllib.parse.urlparse(item.get("url") or "").path
+    if not path:
+        raise SystemExit("у версии каталога нет файла")
+    req = urllib.request.Request(BASE + path)
+    ctx = ssl._create_unverified_context()
+    with urllib.request.urlopen(req, context=ctx, timeout=180) as response:
+        blob = response.read()
+    digest = digest_of(blob)
+    if digest != item.get("sha256"):
+        raise SystemExit("хеш файла каталога не совпал с записью")
+    stored = Path("/tmp/tsd-catalog-agent.apk")
+    stored.write_bytes(blob)
+    if signer_of(stored) != portal_signer():
+        raise SystemExit("пакет каталога подписан не ключом портала")
     print("verify ok")
 
 

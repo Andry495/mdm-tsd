@@ -10,4 +10,5 @@ local.properties
 *.pfx
 *.jks
 *.keystore
+keystore.properties
 *.apk

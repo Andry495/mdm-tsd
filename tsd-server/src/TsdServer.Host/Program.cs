@@ -506,21 +506,34 @@ public static class PortalSeed
             await db.SaveChangesAsync();
             return;
         }
+        var source = apk;
+        string? signed = null;
+        try
+        {
+        if (!string.IsNullOrWhiteSpace(options.SigningKeystore))
+        {
+            signed = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".apk");
+            File.Copy(apk, signed, true);
+            PortalApkSigner.Sign(options, signed);
+            source = signed;
+        }
         var version = new PackageVersion
         {
             Id = Guid.NewGuid().ToString("D"),
             PackageId = package.Id,
             VersionCode = info.VersionCode,
             VersionName = info.VersionName,
-            Sha256 = ApkInspector.Sha256(apk),
+            Sha256 = ApkInspector.Sha256(source),
             FileName = info.PackageName + "-" + info.VersionName + ".apk",
-            Size = new FileInfo(apk).Length,
+            Size = new FileInfo(source).Length,
             Assignable = true,
             CreatedAt = DateTime.UtcNow
         };
         var dest = CatalogLayout.VersionPath(Path.Combine(options.DataDir, "catalog"), package.Id, version.Id, version.FileName);
         Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-        File.Copy(apk, dest, true);
+        File.Copy(source, dest, true);
+        if (signed is not null && File.Exists(signed))
+            File.Delete(signed);
         db.Versions.Add(version);
         db.Audit.Add(new AuditEntry
         {
@@ -530,6 +543,12 @@ public static class PortalSeed
             Detail = info.PackageName + " " + info.VersionName
         });
         await db.SaveChangesAsync();
+        }
+        finally
+        {
+            if (signed is not null && File.Exists(signed))
+                File.Delete(signed);
+        }
     }
 }
 

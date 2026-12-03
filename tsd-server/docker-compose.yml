@@ -15,6 +15,7 @@ services:
       - ./seed:/var/lib/tsd-portal/seed:ro
       - ./certs/portal.crt:/certs/portal.crt:ro
       - ./certs/portal.key:/certs/portal.key:ro
+      - /opt/android-sdk/build-tools/34.0.0:/opt/android-build-tools:ro
     expose:
       - "5080"
     restart: unless-stopped

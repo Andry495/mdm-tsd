@@ -6,7 +6,10 @@ RUN dotnet publish src/TsdServer.Host/TsdServer.Host.csproj -c Release -o /out /
 FROM mcr.microsoft.com/dotnet/aspnet:8.0
 ARG CI_COMMIT_SHA=local
 LABEL org.opencontainers.image.revision=$CI_COMMIT_SHA
-RUN useradd --uid 10001 --create-home portal
+RUN useradd --uid 10001 --create-home portal \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends openjdk-17-jre-headless \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /out .
 USER portal

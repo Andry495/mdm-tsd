@@ -37,6 +37,30 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root/tsd-agent"
 printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
 chmod +x ./gradlew
+python3 - <<'PY'
+from pathlib import Path
+env = {}
+for line in Path("/opt/tsd-portal/.env").read_text(encoding="utf-8").splitlines():
+    if line.startswith("Portal__Signing") and "=" in line:
+        key, value = line.split("=", 1)
+        env[key] = value.strip()
+store = Path("/opt/tsd-portal/data/secrets/portal.keystore")
+if not store.is_file():
+    raise SystemExit("нет ключа подписи портала")
+needed = ("Portal__SigningStorePassword", "Portal__SigningKeyPassword", "Portal__SigningKeyAlias")
+missing = [name for name in needed if not env.get(name)]
+if missing:
+    raise SystemExit("в настройках портала нет " + ", ".join(missing))
+Path("keystore.properties").write_text(
+    "storeFile=" + str(store) + "\n"
+    "storePassword=" + env["Portal__SigningStorePassword"] + "\n"
+    "keyAlias=" + env["Portal__SigningKeyAlias"] + "\n"
+    "keyPassword=" + env["Portal__SigningKeyPassword"] + "\n",
+    encoding="utf-8",
+)
+PY
+cleanup() { rm -f keystore.properties; }
+trap cleanup EXIT
 ./gradlew assembleRelease --no-daemon
 test -f app/build/outputs/apk/release/app-release.apk
 echo "agent apk ready"

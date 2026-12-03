@@ -39,6 +39,7 @@ public sealed class IndexModel : PageModel
         {
             await using (var stream = System.IO.File.Create(temp))
                 await apk.CopyToAsync(stream);
+            PortalApkSigner.Sign(_options, temp);
             var info = ApkInspector.Read(temp);
             var package = await _db.Packages.FirstOrDefaultAsync(x => x.PackageName == info.PackageName);
             if (package is null)
@@ -83,7 +84,7 @@ public sealed class IndexModel : PageModel
             });
             await _db.SaveChangesAsync();
             await CatalogHistory.TrimAsync(_db, _options.DataDir);
-            Message = "Пакет добавлен: " + package.Title + " " + info.VersionName;
+            Message = "Пакет добавлен и подписан ключом портала: " + package.Title + " " + info.VersionName;
         }
         catch (Exception ex)
         {

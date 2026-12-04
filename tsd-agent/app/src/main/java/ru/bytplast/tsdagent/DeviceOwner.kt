@@ -6,6 +6,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.content.pm.PackageManager
+import android.content.pm.PermissionInfo
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -18,10 +20,12 @@ import java.io.File
 import java.lang.reflect.InvocationTargetException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 object DeviceOwner {
     private val claimed = AtomicReference(false)
+    private val captureNoted = AtomicBoolean(false)
 
     fun isOwner(context: Context): Boolean {
         val dpm = context.getSystemService(DevicePolicyManager::class.java) ?: return false
@@ -186,9 +190,117 @@ object DeviceOwner {
         val current = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
         val next = if (current.split(':').any { it.equals(flat, ignoreCase = true) }) current
         else listOf(current, flat).filter { it.isNotBlank() }.joinToString(":")
-        Settings.Secure.putString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, next)
-        Settings.Secure.putInt(context.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
-        allowInstall(context)
+        val enabled = Settings.Secure.getInt(context.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 0) == 1
+        if (!current.split(':').any { it.equals(flat, ignoreCase = true) } || !enabled) {
+            try {
+                Settings.Secure.putString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, next)
+                Settings.Secure.putInt(context.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+            } catch (ex: Exception) {
+                AgentTrace.note("owner", "специальные возможности: " + short(ex))
+            }
+        }
+        try {
+            allowInstall(context)
+        } catch (ex: Exception) {
+            AgentTrace.note("owner", "установка: " + short(ex))
+        }
+        try {
+            grantRequested(context)
+        } catch (ex: Exception) {
+            AgentTrace.note("owner", "разрешения: " + short(ex))
+        }
+        val captureError = allowOp(context, 46)
+        if (captureNoted.compareAndSet(false, true)) {
+            AgentTrace.note(
+                "owner",
+                when {
+                    captureAllowed(context) -> "показ экрана разрешён и больше не запрашивается"
+                    captureError != null -> "показ экрана не записался: $captureError"
+                    else -> "показ экрана записать не удалось"
+                }
+            )
+        }
+    }
+
+    fun captureAllowed(context: Context): Boolean {
+        val ops = context.getSystemService(AppOpsManager::class.java) ?: return false
+        return try {
+            allowHidden()
+            val check = ops.javaClass.getDeclaredMethod(
+                "checkOpNoThrow",
+                Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                String::class.java
+            )
+            check.isAccessible = true
+            check.invoke(ops, 46, Process.myUid(), context.packageName) == AppOpsManager.MODE_ALLOWED
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun allowHidden() {
+        try {
+            val runtime = Class.forName("dalvik.system.VMRuntime")
+            val vm = runtime.getMethod("getRuntime").invoke(null)
+            runtime.getMethod("setHiddenApiExemptions", Array<String>::class.java).invoke(vm, arrayOf("L"))
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun grantRequested(context: Context) {
+        val dpm = context.getSystemService(DevicePolicyManager::class.java) ?: return
+        val admin = ComponentName(context, TsdDeviceAdmin::class.java)
+        val manager = context.packageManager
+        val info = try {
+            manager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
+        } catch (_: Exception) {
+            return
+        }
+        val names = info.requestedPermissions ?: return
+        for (name in names) {
+            val permission = try {
+                manager.getPermissionInfo(name, 0)
+            } catch (_: Exception) {
+                continue
+            }
+            try {
+                val base = permission.protectionLevel and PermissionInfo.PROTECTION_MASK_BASE
+                if (base == PermissionInfo.PROTECTION_DANGEROUS) {
+                    dpm.setPermissionGrantState(
+                        admin,
+                        context.packageName,
+                        name,
+                        DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED
+                    )
+                }
+                if (permission.protectionLevel and PermissionInfo.PROTECTION_FLAG_APPOP != 0) {
+                    val code = AppOpsManager::class.java.getMethod("permissionToOpCode", String::class.java)
+                        .invoke(null, name) as? Int
+                    if (code != null && code >= 0) allowOp(context, code)
+                }
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun allowOp(context: Context, code: Int): String? {
+        return try {
+            allowHidden()
+            val ops = context.getSystemService(AppOpsManager::class.java) ?: return "нет службы"
+            val setMode = ops.javaClass.getDeclaredMethod(
+                "setMode",
+                Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                String::class.java,
+                Int::class.javaPrimitiveType
+            )
+            setMode.isAccessible = true
+            setMode.invoke(ops, code, Process.myUid(), context.packageName, AppOpsManager.MODE_ALLOWED)
+            null
+        } catch (ex: Exception) {
+            short((ex as? InvocationTargetException)?.targetException ?: ex)
+        }
     }
 
     fun canInstall(context: Context): Boolean =

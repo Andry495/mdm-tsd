@@ -5,11 +5,15 @@ import android.accessibilityservice.GestureDescription
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Path
+import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Display
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import org.json.JSONObject
@@ -79,19 +83,22 @@ class MacroPlayer(private val context: android.content.Context, private val conf
 class AgentAccessibility : AccessibilityService() {
     override fun onServiceConnected() {
         instance = this
-        if (Build.VERSION.SDK_INT < 30) return
         Thread {
             try {
                 Thread.sleep(400)
             } catch (_: InterruptedException) {
                 return@Thread
             }
-            val bitmap = frame(320)
-            AgentTrace.note(
-                "screen",
-                if (bitmap != null) "пробный снимок ${bitmap.width}x${bitmap.height} без запроса" else "пробный снимок не вышел"
-            )
-            bitmap?.recycle()
+            if (Build.VERSION.SDK_INT >= 30) {
+                val bitmap = frame(320)
+                AgentTrace.note(
+                    "screen",
+                    if (bitmap != null) "пробный снимок ${bitmap.width}x${bitmap.height} без запроса" else "пробный снимок не вышел"
+                )
+                bitmap?.recycle()
+            } else {
+                ScreenStreamer.probe(this)
+            }
         }.start()
     }
     override fun onDestroy() { if (instance == this) instance = null }
@@ -99,6 +106,73 @@ class AgentAccessibility : AccessibilityService() {
     override fun onInterrupt() {}
 
     fun hasText(text: String): Boolean = onMain { rootInActiveWindow?.findAccessibilityNodeInfosByText(text)?.isNotEmpty() == true }
+
+    fun cover(show: Boolean) {
+        val apply = {
+            val manager = getSystemService(WINDOW_SERVICE) as WindowManager
+            val current = coverView
+            if (!show) {
+                if (current != null) {
+                    try {
+                        manager.removeView(current)
+                    } catch (_: Exception) {
+                    }
+                    coverView = null
+                }
+            } else if (current == null) {
+                val view = View(this)
+                view.setBackgroundColor(0xFF111111.toInt())
+                view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                val params = WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                        WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.OPAQUE
+                )
+                params.gravity = Gravity.START or Gravity.TOP
+                try {
+                    manager.addView(view, params)
+                    coverView = view
+                } catch (ex: Exception) {
+                    AgentTrace.note("screen", "шторка запроса не встала: " + (ex.message ?: ex.javaClass.simpleName))
+                }
+            }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) apply() else Handler(Looper.getMainLooper()).post(apply)
+    }
+
+    fun acceptCaptureDialog(): Boolean {
+        val click = onMain { captureButton() } ?: return false
+        if (click.clicked) return true
+        return tapPixels(click.x, click.y)
+    }
+
+    private fun captureButton(): CaptureClick? {
+        val roots = ArrayList<AccessibilityNodeInfo>()
+        rootInActiveWindow?.let { roots.add(it) }
+        windows?.forEach { window -> window.root?.let { roots.add(it) } }
+        for (root in roots) {
+            if (root.packageName?.toString() != "com.android.systemui") continue
+            val marked = root.findAccessibilityNodeInfosByViewId("com.android.systemui:id/dialog_title").orEmpty() +
+                root.findAccessibilityNodeInfosByViewId("com.android.systemui:id/dialog_icon").orEmpty()
+            if (marked.isEmpty()) continue
+            val button = root.findAccessibilityNodeInfosByViewId("android:id/button1")?.firstOrNull() ?: continue
+            if (button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return CaptureClick(true, 0, 0)
+            val bounds = android.graphics.Rect()
+            button.getBoundsInScreen(bounds)
+            if (bounds.width() > 0 && bounds.height() > 0) return CaptureClick(false, bounds.centerX(), bounds.centerY())
+        }
+        return null
+    }
+
+    private fun tapPixels(x: Int, y: Int): Boolean {
+        val size = realScreen()
+        if (size.first <= 0 || size.second <= 0) return false
+        return gesture(x.toFloat() / size.first, y.toFloat() / size.second, x.toFloat() / size.first, y.toFloat() / size.second)
+    }
 
     fun tap(text: String, x: Float, y: Float): Boolean {
         if (text.isNotEmpty()) {
@@ -134,6 +208,7 @@ class AgentAccessibility : AccessibilityService() {
             takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
                 override fun onSuccess(result: ScreenshotResult) {
                     try {
+                        lastShotError = 0
                         val hardware = result.hardwareBuffer
                         val wrapped = Bitmap.wrapHardwareBuffer(hardware, result.colorSpace)
                         hardware.close()
@@ -145,7 +220,15 @@ class AgentAccessibility : AccessibilityService() {
                 }
 
                 override fun onFailure(errorCode: Int) {
-                    AgentTrace.note("screen", "снимок специальных возможностей отклонён: $errorCode")
+                    lastShotError = errorCode
+                    if (errorCode == 3) {
+                        if (!intervalNoted) {
+                            intervalNoted = true
+                            AgentTrace.note("screen", "снимок специальных возможностей слишком частый")
+                        }
+                    } else {
+                        AgentTrace.note("screen", "снимок специальных возможностей отклонён: $errorCode")
+                    }
                     latch.countDown()
                 }
             })
@@ -242,6 +325,11 @@ class AgentAccessibility : AccessibilityService() {
 
     companion object {
         @Volatile var instance: AgentAccessibility? = null
+        @Volatile var lastShotError: Int = 0
+        private var intervalNoted = false
+        private var coverView: View? = null
         fun connected() = instance != null
     }
 }
+
+private class CaptureClick(val clicked: Boolean, val x: Int, val y: Int)

@@ -2,4 +2,11 @@
     <string name="app_name">Агент ТСД</string>
     <string name="accessibility_description">Нужна, чтобы портал мог нажимать кнопки на экране терминала по записанному сценарию.</string>
     <style name="Theme.TsdAgent" parent="Theme.AppCompat.Light.NoActionBar" />
+    <style name="Theme.TsdAgent.Capture" parent="Theme.TsdAgent">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
 </resources>

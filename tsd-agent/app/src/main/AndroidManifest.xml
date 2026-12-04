@@ -41,7 +41,7 @@
             android:exported="false"
             android:excludeFromRecents="true"
             android:launchMode="singleTop"
-            android:theme="@style/Theme.TsdAgent" />
+            android:theme="@style/Theme.TsdAgent.Capture" />
 
         <service
             android:name=".AgentService"
